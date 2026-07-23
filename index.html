@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>It's Five O'Clock Somewhere</title>
+<meta name="description" content="A live clock that always finds somewhere on Earth where it's five o'clock.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,600;1,9..144,500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg-0: #101c17;
+    --bg-1: #16241d;
+    --ivory: #efe6d3;
+    --ivory-dim: #cfc6b2;
+    --brass: #c79a4b;
+    --brass-dim: rgba(199, 154, 75, 0.35);
+    --sage: #8fa393;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html, body{
+    height: 100%;
+    margin: 0;
+  }
+
+  body{
+    color: var(--ivory);
+    font-family: "Space Mono", monospace;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6vh 6vw;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* photo layer: crossfading city photos, pooled live from Wikipedia */
+  .bg-photo{
+    position: fixed;
+    inset: 0;
+    z-index: -3;
+    background: linear-gradient(180deg, var(--bg-1), var(--bg-0) 70%);
+  }
+
+  .bg-photo img{
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    filter: saturate(0.55) brightness(0.48) contrast(1.05);
+    transition: opacity 2.2s ease;
+  }
+
+  .bg-photo img.is-visible{
+    opacity: 1;
+  }
+
+  /* scrim: keeps type legible over whatever photo lands underneath,
+     and keeps the same warm-dark mood when no photo is available */
+  .bg-scrim{
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    background:
+      radial-gradient(120% 90% at 50% -10%, rgba(199,154,75,0.10), transparent 60%),
+      linear-gradient(180deg, rgba(16,28,23,0.55), rgba(16,28,23,0.82) 60%, rgba(16,28,23,0.94));
+  }
+
+  .stage{
+    width: 100%;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .eyebrow{
+    font-size: 11px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--sage);
+    margin-bottom: 2.4rem;
+    opacity: 0.85;
+  }
+
+  .rule{
+    width: 100%;
+    max-width: 360px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--brass-dim) 20%, var(--brass-dim) 80%, transparent);
+  }
+
+  .clock{
+    font-family: "Fraunces", serif;
+    font-weight: 500;
+    font-style: italic;
+    font-size: clamp(72px, 18vw, 168px);
+    line-height: 1;
+    letter-spacing: -0.01em;
+    color: var(--ivory);
+    margin: 0.55em 0 0.5em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .clock .colon{
+    display: inline-block;
+    color: var(--brass);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  .clock .meridiem{
+    font-family: "Space Mono", monospace;
+    font-style: normal;
+    font-weight: 700;
+    font-size: 0.22em;
+    letter-spacing: 0.08em;
+    vertical-align: 0.55em;
+    margin-left: 0.18em;
+    color: var(--brass);
+  }
+
+  @keyframes pulse{
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.25; }
+  }
+
+  .place{
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: var(--ivory-dim);
+  }
+
+  .place strong{
+    color: var(--ivory);
+    font-weight: 700;
+  }
+
+  .tally{
+    margin-top: 0.55rem;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    color: var(--sage);
+    opacity: 0.8;
+  }
+
+  /* signature element: a hairline map of the 24-hour belt with a marker
+     showing where along the earth's turning it is currently five o'clock */
+  .belt{
+    width: 100%;
+    max-width: 420px;
+    margin-top: 3.6rem;
+  }
+
+  .belt-track{
+    position: relative;
+    height: 1px;
+    background: var(--brass-dim);
+  }
+
+  .belt-track::before,
+  .belt-track::after{
+    content: "";
+    position: absolute;
+    top: -3px;
+    width: 1px;
+    height: 7px;
+    background: var(--brass-dim);
+  }
+  .belt-track::before{ left: 0; }
+  .belt-track::after{ right: 0; }
+
+  .belt-marker{
+    position: absolute;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--brass);
+    box-shadow: 0 0 10px 1px rgba(199,154,75,0.55);
+    transform: translate(-50%, -50%);
+    transition: left 0.8s ease;
+  }
+
+  .belt-labels{
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--sage);
+    opacity: 0.6;
+  }
+
+  footer{
+    margin-top: 3.2rem;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--sage);
+    opacity: 0.55;
+  }
+
+  .sound-toggle{
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    z-index: 5;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--brass-dim);
+    background: rgba(16,28,23,0.55);
+    color: var(--brass);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: border-color 0.3s ease, transform 0.2s ease;
+  }
+
+  .sound-toggle:hover{
+    border-color: var(--brass);
+    transform: scale(1.05);
+  }
+
+  .sound-toggle svg{
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  .sound-toggle .icon-muted{ display: none; }
+  .sound-toggle.is-muted .icon-playing{ display: none; }
+  .sound-toggle.is-muted .icon-muted{ display: block; }
+
+  @media (max-width: 420px){
+    .eyebrow{ margin-bottom: 1.6rem; }
+    .belt{ margin-top: 2.6rem; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .clock .colon{ animation: none; }
+    .belt-marker{ transition: none; }
+    .bg-photo img{ transition: none; }
+  }
+
+  :focus-visible{
+    outline: 1px solid var(--brass);
+    outline-offset: 4px;
+  }
+
+  .gate{
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, var(--bg-1), var(--bg-0) 70%);
+    transition: opacity 0.9s ease;
+  }
+
+  .gate.is-hidden{
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .gate-inner{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 0 6vw;
+  }
+
+  .gate-title{
+    font-family: "Fraunces", serif;
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(28px, 5vw, 40px);
+    color: var(--ivory);
+    margin: 0 0 1.6rem;
+  }
+
+  .gate-enter{
+    font-family: "Space Mono", monospace;
+    font-size: 11px;
+    letter-spacing: 0.32em;
+    text-transform: uppercase;
+    color: var(--brass);
+    background: transparent;
+    border: 1px solid var(--brass-dim);
+    padding: 14px 34px;
+    cursor: pointer;
+    transition: border-color 0.3s ease, background 0.3s ease;
+  }
+
+  .gate-enter:hover{
+    border-color: var(--brass);
+    background: rgba(199,154,75,0.08);
+  }
+
+  .gate-note{
+    margin-top: 1.1rem;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--sage);
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body>
+
+  <div class="gate" id="gate">
+    <div class="gate-inner">
+      <p class="gate-title">It's five o'clock somewhere.</p>
+      <button class="gate-enter" id="gateEnter" type="button">Enter</button>
+      <p class="gate-note">sound on</p>
+    </div>
+  </div>
+
+  <div class="bg-photo" aria-hidden="true">
+    <img id="bgA" alt="">
+    <img id="bgB" alt="">
+  </div>
+  <div class="bg-scrim" aria-hidden="true"></div>
+
+  <main class="stage">
+    <div class="eyebrow">It's five o'clock somewhere</div>
+    <div class="rule" aria-hidden="true"></div>
+
+    <div class="clock" id="clock" aria-live="polite">
+      5<span class="colon">:</span>00<span class="meridiem" id="meridiem">PM</span>
+    </div>
+
+    <div class="place" id="place">finding a place where the day allows it&hellip;</div>
+    <div class="tally" id="tally"></div>
+
+    <div class="belt" aria-hidden="true">
+      <div class="belt-track">
+        <div class="belt-marker" id="marker" style="left: 50%;"></div>
+      </div>
+      <div class="belt-labels">
+        <span>UTC&minus;12</span>
+        <span>UTC+14</span>
+      </div>
+    </div>
+
+    <footer>Somewhere, always.</footer>
+  </main>
+
+  <audio id="bgAudio" loop preload="auto">
+    <source src="https://file.garden/amKZH6wQyVZP6PpA/It's%20Five%20O'Clock%20Somewhere.mp3" type="audio/mpeg">
+  </audio>
+
+  <button class="sound-toggle is-muted" id="soundToggle" type="button" aria-label="Play background audio">
+    <svg class="icon-playing" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9v6h4l5 5V4L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a9 9 0 0 1 0 12"/></svg>
+    <svg class="icon-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 9v6h4l5 5V4L8 9H4z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
+  </button>
+
+<script>
+(function () {
+  "use strict";
+
+  // Fallback list, used only if the browser doesn't support Intl.supportedValuesOf.
+  var FALLBACK_ZONES = [
+    "Pacific/Midway","Pacific/Honolulu","Pacific/Marquesas","America/Anchorage","America/Los_Angeles",
+    "America/Tijuana","America/Denver","America/Phoenix","America/Chicago","America/Mexico_City",
+    "America/Regina","America/Bogota","America/New_York","America/Toronto","America/Havana",
+    "America/Lima","America/Caracas","America/Santiago","America/La_Paz","America/Halifax",
+    "America/Argentina/Buenos_Aires","America/Sao_Paulo","America/Montevideo","America/St_Johns",
+    "Atlantic/South_Georgia","Atlantic/Azores","Atlantic/Cape_Verde","Atlantic/Reykjavik",
+    "Europe/London","Europe/Dublin","Europe/Lisbon","Europe/Madrid","Europe/Paris","Europe/Berlin",
+    "Europe/Rome","Europe/Amsterdam","Europe/Brussels","Europe/Zurich","Europe/Vienna","Europe/Warsaw",
+    "Europe/Prague","Europe/Budapest","Europe/Athens","Europe/Bucharest","Europe/Helsinki",
+    "Europe/Kyiv","Europe/Istanbul","Europe/Moscow","Africa/Casablanca","Africa/Algiers",
+    "Africa/Lagos","Africa/Cairo","Africa/Johannesburg","Africa/Nairobi","Africa/Addis_Ababa",
+    "Asia/Jerusalem","Asia/Beirut","Asia/Baghdad","Asia/Riyadh","Asia/Tehran","Asia/Dubai",
+    "Asia/Baku","Asia/Kabul","Asia/Karachi","Asia/Tashkent","Asia/Kolkata","Asia/Kathmandu",
+    "Asia/Dhaka","Asia/Yangon","Asia/Bangkok","Asia/Jakarta","Asia/Almaty","Asia/Shanghai",
+    "Asia/Singapore","Asia/Manila","Asia/Kuala_Lumpur","Asia/Taipei","Asia/Hong_Kong",
+    "Asia/Seoul","Asia/Tokyo","Asia/Pyongyang","Asia/Vladivostok","Australia/Perth",
+    "Australia/Eucla","Australia/Adelaide","Australia/Darwin","Australia/Brisbane",
+    "Australia/Sydney","Australia/Melbourne","Australia/Lord_Howe","Pacific/Guam",
+    "Pacific/Port_Moresby","Pacific/Noumea","Pacific/Auckland","Pacific/Chatham",
+    "Pacific/Fiji","Pacific/Tongatapu","Pacific/Kiritimati","Indian/Maldives",
+    "Indian/Mauritius","Indian/Chagos","Antarctica/Palmer","Antarctica/Casey"
+  ];
+
+  function getZones() {
+    try {
+      if (typeof Intl.supportedValuesOf === "function") {
+        var z = Intl.supportedValuesOf("timeZone");
+        if (z && z.length) return z;
+      }
+    } catch (e) {}
+    return FALLBACK_ZONES;
+  }
+
+  var ZONES = getZones();
+
+  var REGION_NAMES = {
+    Africa: "Africa", America: "the Americas", Antarctica: "Antarctica",
+    Arctic: "the Arctic", Asia: "Asia", Atlantic: "the Atlantic",
+    Australia: "Australia", Europe: "Europe", Indian: "the Indian Ocean",
+    Pacific: "the Pacific"
+  };
+
+  function labelFor(zone) {
+    var parts = zone.split("/");
+    var city = parts[parts.length - 1].replace(/_/g, " ");
+    var region = REGION_NAMES[parts[0]] || parts[0];
+    return { city: city, region: region };
+  }
+
+  function hourIn(zone, date) {
+    var fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hour12: false, hour: "2-digit"
+    });
+    return parseInt(fmt.format(date), 10) % 24;
+  }
+
+  function partsIn(zone, date) {
+    var fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone, hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    var out = {};
+    fmt.formatToParts(date).forEach(function (p) {
+      if (p.type !== "literal") out[p.type] = p.value;
+    });
+    return out;
+  }
+
+  function offsetMinutes(zone, date) {
+    var p = partsIn(zone, date);
+    var asUTC = Date.UTC(
+      parseInt(p.year, 10), parseInt(p.month, 10) - 1, parseInt(p.day, 10),
+      parseInt(p.hour, 10), parseInt(p.minute, 10), parseInt(p.second, 10)
+    );
+    return Math.round((asUTC - date.getTime()) / 60000);
+  }
+
+  var clockEl = document.getElementById("clock");
+  var placeEl = document.getElementById("place");
+  var tallyEl = document.getElementById("tally");
+  var markerEl = document.getElementById("marker");
+  var bgA = document.getElementById("bgA");
+  var bgB = document.getElementById("bgB");
+
+  var currentZone = null;
+  var frontLayer = bgA;
+  var backLayer = bgB;
+  var lastPhotoQuery = null;
+  var photoCache = {}; // city query -> image url ("" = known miss)
+
+  // Pool a photo for the given city from Wikipedia's REST API (no key,
+  // CORS-enabled, freely-licensed images) and crossfade it in as the
+  // background. Falls back to the plain scrim if nothing is found.
+  function poolCityPhoto(query) {
+    if (query === lastPhotoQuery) return;
+    lastPhotoQuery = query;
+
+    if (Object.prototype.hasOwnProperty.call(photoCache, query)) {
+      applyPhoto(photoCache[query]);
+      return;
+    }
+
+    var endpoint = "https://en.wikipedia.org/api/rest_v1/page/summary/" +
+      encodeURIComponent(query.replace(/ /g, "_"));
+
+    fetch(endpoint, { headers: { Accept: "application/json" } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        var url = (data && data.originalimage && data.originalimage.source) ||
+                   (data && data.thumbnail && data.thumbnail.source) || "";
+        photoCache[query] = url;
+        if (query === lastPhotoQuery) applyPhoto(url);
+      })
+      .catch(function () {
+        photoCache[query] = "";
+      });
+  }
+
+  function applyPhoto(url) {
+    if (!url) {
+      frontLayer.classList.remove("is-visible");
+      backLayer.classList.remove("is-visible");
+      return;
+    }
+    backLayer.src = url;
+    backLayer.onload = function () {
+      backLayer.classList.add("is-visible");
+      frontLayer.classList.remove("is-visible");
+      var tmp = frontLayer;
+      frontLayer = backLayer;
+      backLayer = tmp;
+    };
+  }
+
+  function pickZone(now) {
+    var candidates = ZONES.filter(function (z) {
+      try { return hourIn(z, now) === 17; } catch (e) { return false; }
+    });
+
+    if (!candidates.length) {
+      // Should not happen in practice (5pm is always live somewhere),
+      // but fall back gracefully to any zone rather than break.
+      candidates = ZONES.slice();
+    }
+
+    var stillValid = currentZone && candidates.indexOf(currentZone) !== -1;
+    if (!stillValid) {
+      currentZone = candidates[Math.floor(Math.random() * candidates.length)];
+    }
+    return candidates;
+  }
+
+  function render() {
+    var now = new Date();
+    var candidates = pickZone(now);
+    var p = partsIn(currentZone, now);
+    var mm = p.minute;
+    var ss = p.second;
+
+    clockEl.innerHTML =
+      "5<span class=\"colon\">:</span>" + mm +
+      "<span class=\"meridiem\">PM</span>";
+
+    var loc = labelFor(currentZone);
+    placeEl.innerHTML =
+      "<strong>" + loc.city + "</strong>, " + loc.region + " &middot; " + ss + "s past the hour";
+    poolCityPhoto(loc.city);
+
+    var count = candidates.length;
+    tallyEl.textContent = count === 1
+      ? "the only place on Earth where it's 5 right now"
+      : count + " places on Earth are living this exact minute";
+
+    var offset = offsetMinutes(currentZone, now);
+    var pct = ((offset + 720) / (840 + 720)) * 100;
+    pct = Math.max(0, Math.min(100, pct));
+    markerEl.style.left = pct + "%";
+  }
+
+  render();
+  setInterval(render, 1000);
+
+  // Background audio: gated behind an explicit "Enter" click, which
+  // counts as a user gesture, so audio (with sound) can start reliably.
+  var audioEl = document.getElementById("bgAudio");
+  var soundToggle = document.getElementById("soundToggle");
+  var gate = document.getElementById("gate");
+  var gateEnter = document.getElementById("gateEnter");
+
+  function setToggleState(isPlaying) {
+    soundToggle.classList.toggle("is-muted", !isPlaying);
+    soundToggle.setAttribute(
+      "aria-label",
+      isPlaying ? "Pause background audio" : "Play background audio"
+    );
+  }
+
+  gateEnter.addEventListener("click", function () {
+    var p = audioEl.play();
+    if (p && typeof p.then === "function") {
+      p.then(function () { setToggleState(true); })
+       .catch(function () { setToggleState(false); });
+    }
+    gate.classList.add("is-hidden");
+    setTimeout(function () { gate.style.display = "none"; }, 900);
+  });
+
+  soundToggle.addEventListener("click", function () {
+    if (audioEl.paused) {
+      audioEl.play().then(function () { setToggleState(true); })
+                     .catch(function () { setToggleState(false); });
+    } else {
+      audioEl.pause();
+      setToggleState(false);
+    }
+  });
+})();
+</script>
+</body>
+</html>
